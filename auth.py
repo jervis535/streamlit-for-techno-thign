@@ -64,8 +64,12 @@ def _friendly(err: Exception) -> str:
         return "An account with this email already exists. Try logging in instead."
     if "rate limit" in low or "too many" in low:
         return "Too many attempts. Please wait a few minutes and try again."
+    if "different from the old password" in low or "same as the old password" in low:
+        return "Your new password must be different from your current password."
     if "password" in low and ("weak" in low or "least" in low or "short" in low):
         return msg
+    if "email" in low and "invalid" in low:
+        return "That email address isn't valid."
     return f"Something went wrong: {msg}"
 
 
@@ -74,10 +78,20 @@ def get_client():
     return _client()
 
 
+def _detect_admin() -> bool:
+    """Ask the database whether the signed-in user is an admin (the answer comes from the
+    `admins` table, which only the Supabase SQL editor can write). Any failure means "not admin"."""
+    try:
+        return bool(_client().rpc("is_admin", {}).execute().data)
+    except Exception:
+        return False
+
+
 def _set_user(user) -> None:
-    st.session_state["auth_user"] = {"id": user.id, "email": user.email}
-    # never carry another user's cached plan into this session
-    for k in ("sub", "sub_error"):
+    # The role is detected automatically from the account that just logged in.
+    st.session_state["auth_user"] = {"id": user.id, "email": user.email, "is_admin": _detect_admin()}
+    # never carry another user's cached data into this session
+    for k in ("sub", "sub_error", "admin_cache"):
         st.session_state.pop(k, None)
 
 
@@ -124,8 +138,98 @@ def sign_out() -> None:
         _client().auth.sign_out()
     except Exception:
         pass  # always clear the local session, even if the network call fails
-    for k in ("auth_user", "sb_client", "auth_view", "ran", "sub", "sub_error", "sub_flash"):
+    for k in ("auth_user", "sb_client", "auth_view", "ran", "sub", "sub_error", "sub_flash", "profile_flash",
+              "admin_cache"):
         st.session_state.pop(k, None)
+
+
+# --------------------------------------------------------------------------
+# Profile actions. Every sensitive change first re-checks the current password,
+# so someone who finds a logged-in browser can't take over or delete the account.
+# --------------------------------------------------------------------------
+def reauthenticate(password: str) -> str | None:
+    """Verify the current password. Returns an error message, or None if it is correct."""
+    user = st.session_state.get("auth_user")
+    if not user:
+        return "You are not logged in."
+    if not password:
+        return "Enter your current password."
+    try:
+        res = _client().auth.sign_in_with_password({"email": user["email"], "password": password})
+    except AuthConfigError:
+        raise
+    except Exception as e:
+        err = _friendly(e)
+        return "Incorrect current password." if err == "Incorrect email or password." else err
+    if not getattr(res, "user", None) or res.user.id != user["id"]:
+        return "Incorrect current password."
+    return None
+
+
+def account_info() -> dict:
+    """Best-effort extra details: member-since date and any email change awaiting confirmation."""
+    try:
+        u = _client().auth.get_user().user
+        return {"created_at": str(getattr(u, "created_at", "") or "")[:10],
+                "new_email": getattr(u, "new_email", None) or ""}
+    except Exception:
+        return {}
+
+
+def change_email(new_email: str, password: str) -> tuple[str | None, bool]:
+    """Return (error, pending_confirmation).
+
+    With email confirmation on in Supabase the address only changes after the user clicks the
+    link emailed to them, so `pending` is True and the old address stays in force until then.
+    """
+    err = reauthenticate(password)
+    if err:
+        return err, False
+    try:
+        res = _client().auth.update_user({"email": new_email})
+    except Exception as e:
+        msg = _friendly(e)
+        if "already exists" in msg:
+            msg = "That email address is already used by another account."
+        return msg, False
+    user = getattr(res, "user", None)
+    if user and (user.email or "").lower() == new_email.lower():
+        st.session_state["auth_user"]["email"] = user.email  # changed immediately (confirmations off)
+        return None, False
+    return None, True
+
+
+def change_password(current: str, new: str) -> str | None:
+    err = reauthenticate(current)
+    if err:
+        return err
+    try:
+        _client().auth.update_user({"password": new})
+    except Exception as e:
+        return _friendly(e)
+    try:  # security: end the user's sessions on other devices; this one stays logged in
+        _client().auth.sign_out({"scope": "others"})
+    except Exception:
+        pass
+    return None
+
+
+def delete_account(password: str) -> str | None:
+    """Permanently delete the signed-in user's account. Returns an error message, or None."""
+    err = reauthenticate(password)
+    if err:
+        return err
+    try:
+        _client().rpc("delete_my_account", {}).execute()
+    except Exception as e:
+        low = str(e).lower()
+        if "could not find the function" in low or "schema cache" in low:
+            return ("Account deletion is not set up in the database yet. "
+                    "Run supabase/schema.sql in the Supabase SQL editor, then try again.")
+        return _friendly(e)
+    sign_out()
+    st.session_state["auth_flash"] = "Your account has been deleted."
+    return None
 
 
 # --------------------------------------------------------------------------
