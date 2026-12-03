@@ -6,3 +6,4 @@ requests
 google-auth
 supabase
 feedparser
+plotly

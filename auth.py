@@ -21,6 +21,8 @@ import re
 
 import streamlit as st
 
+from branding import brand_header
+
 MIN_PASSWORD_LEN = 8
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -247,7 +249,7 @@ def _goto(view: str) -> None:
 
 def _login_page() -> None:
     with _center():
-        st.markdown("## 💱 FX Forecaster")
+        brand_header("sub")
         st.subheader("Log in")
         if msg := st.session_state.pop("auth_flash", None):
             st.success(msg)
@@ -274,7 +276,7 @@ def _login_page() -> None:
 
 def _register_page() -> None:
     with _center():
-        st.markdown("## 💱 FX Forecaster")
+        brand_header("sub")
         st.subheader("Create your account")
         with st.form("register_form"):
             email = st.text_input("Email", autocomplete="email")

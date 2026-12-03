@@ -33,18 +33,18 @@ PLANS: dict[str, Plan] = {
     "free": Plan(
         "free", "Free", 0.0, "Try it out", 10, 365, False, False, False, False,
         ("Forecasts up to 2 weeks ahead", "1 year of rate history", "Convert now / wait verdict",
-         "Overall confidence score"),
+         "Overall confidence score", "Includes ads"),
     ),
     "plus": Plan(
         "plus", "Plus", 4.99, "For regular transfers", 42, 1095, True, True, False, False,
         ("Forecasts up to 2 months ahead", "3 years of rate history", "Adjustable model settings",
-         "Full confidence breakdown and backtest"),
+         "Full confidence breakdown and backtest", "No ads"),
     ),
     "pro": Plan(
         "pro", "Pro", 9.99, "For serious timing", 63, 1825, True, True, True, True,
         ("Forecasts up to 3 months ahead", "5 years of rate history", "Adjustable model settings",
          "Full confidence breakdown and backtest", "Download forecast as CSV",
-         "Currency news: central banks and headlines"),
+         "Currency news: central banks and headlines", "No ads"),
     ),
 }
 PLAN_ORDER = list(PLANS)

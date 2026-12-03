@@ -8,6 +8,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from branding import brand_header
+
 from data_sources import DataError, load_rates
 from forecast import advise, backtest, confidence, forecast
 from news import ago, get_news, md_link
@@ -72,14 +74,14 @@ def _upgrade_stop(what: str):
 # ----------------------------------------------------------------------------
 # Header + inputs
 # ----------------------------------------------------------------------------
-st.title("💱 FX Forecaster")
+brand_header()
 st.caption("Forecast an exchange rate, see how much to trust it, and decide whether to convert now or wait.")
 
 gs_secrets = get_gsheets_secrets()
 with st.sidebar:
     st.header("Settings")
     default_src = 0 if gs_secrets else 1
-    source = st.selectbox("Data source", SOURCES, index=default_src)
+    source = 1
     if source == SOURCES[0] and not gs_secrets:
         st.warning("No `[gsheets]` secrets found. See README.md.")
     hist_ok = _allowed(HISTORY, plan.max_history_days)
